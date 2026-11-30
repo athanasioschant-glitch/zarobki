@@ -2156,6 +2156,8 @@ const hashKey = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(
 const photoOf = (product, color) => PHOTO_URL[pkeyOf(product, color)] || PHOTO_URL[pkeyOf(product, "")] || null;
 async function loadPhotos() {
   PHOTO_IDX = (await store.load("photos", {})) || {};
+  /* zdjęcia dodane w artefakcie (claude.ai) – kopie w repo, używane tylko gdy arkusz ich nie ma */
+  try { if (location.protocol.startsWith("http") && !/claude/.test(location.hostname)) { const r = await fetch("zdjecia/index.json", {cache: "no-cache"}); if (r.ok) { const m = await r.json(); for (const [k, f] of Object.entries(m)) if (!PHOTO_IDX[k]) PHOTO_URL[k] = "zdjecia/" + f; } } } catch {}
   await Promise.all(Object.entries(PHOTO_IDX).map(async ([k, slot]) => { const v = await store.load(slot, null); if (v && v[0]) PHOTO_URL[k] = v[0]; }));
 }
 async function addPhoto(product, color, file) {
