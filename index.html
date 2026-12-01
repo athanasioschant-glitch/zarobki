@@ -1262,7 +1262,8 @@ const monthsFrom = (a, b) => { const out = []; if (!a) return out; let [y, m] = 
 /* stały wpływ w danym miesiącu: exp = ile ma przyjść, paid = ile już przyszło (wpłaty w częściach) */
 const rcv = (o, k) => { const r = RECV[o.id + "|" + k] || {}, exp = r.amt != null ? +r.amt : +o.rev || 0, paid = r.got ? exp : Math.min(exp, +r.paid || 0); return {r, exp, paid, part: !r.got && paid > 0}; };
 const expand = L => L.flatMap(o => o.recurring ? monthsFrom(o.month, nowKey()).flatMap(k => { const {r, exp, paid, part} = rcv(o, k), b = {...o, month: k, inst: o.id + "|" + k}; return part ? [{...b, rev: paid, got: true, partial: exp}, {...b, rev: exp - paid, got: false, rest: 1}] : [{...b, rev: exp, got: !!r.got}]; }) : [{...o, got: true}]);
-const smonth = s => (s.sold || new Date().toISOString().slice(0, 10)).slice(0, 7);
+/* sprzedaż bez DATY SPRZEDAŻY: do czasu uzupełnienia dat w arkuszu liczona w listopadzie 2026; pierwsza sprzedaż grudnia to Vestiaire 39 za 521 zł (decyzja użytkownika 1.12.2026) */
+const smonth = s => s.sold ? s.sold.slice(0, 7) : s.platform === "Vestiaire" && Math.round(+s.price) === 521 ? "2026-12" : "2026-11";
 function derive() {
   saleKeys();
   const real = M.sales.filter(s => s.status === "sprzedane"), avgP = {};
