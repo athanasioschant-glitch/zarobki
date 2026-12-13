@@ -1279,7 +1279,7 @@ function derive() {
   expand(OTHER).forEach(o => { bump(o.month, "rev", +o.rev || 0); bump(o.month, "profit", (+o.rev || 0) - (+o.cost || 0)); bump(o.month, "spent", +o.cost || 0); });
   const ord = {};
   M.sales.forEach(s => { if (s.order == null) return; const o = ord[s.order] ||= {soldRev: 0, listedRev: 0, soldN: 0, n: 0, profit: 0, soldCost: 0}; o.n++; if (s.status === "sprzedane") { o.soldRev += s.price; o.soldCost += s.cost || 0; o.soldN++; o.profit += s.profit; } if (s.status === "wystawione") o.listedRev += s.price; if (s.status === "oddane") o.profit += s.profit; });
-  return {sold, gone, unsold, months, ord, keys: Object.keys(months).sort()};
+  return {sold, gone, unsold, months, ord, keys: Object.keys(months).filter(k => { const v = months[k]; return v.rev || v.profit || v.spent; }).sort()};
 }
 function totals(D, p) {
   const inP = k => p === "all" || k === p;
