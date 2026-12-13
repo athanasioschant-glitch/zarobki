@@ -1788,7 +1788,6 @@ function renderBudget(T) {
   if (!budgetEdit) BUDGET.sort((x, y) => (+y.pct || 0) - (+x.pct || 0)); // hierarchicznie: największy procent na górze
   const mk = period === "all" ? nowKey() : period, Tm = period === "all" ? totals(derive(), mk) : T;
   const el = $("#budget"), base = Math.max(0, Math.round(Tm.profitIn - Tm.living)), sum = BUDGET.reduce((a, b) => a + (+b.pct || 0), 0);
-  const amt = budgetAmt != null ? budgetAmt : 0;
   const cols = [css("--accent"), css("--rev"), css("--warn"), css("--faint"), css("--muted")];
   const bal = b => (+b.start || 0) + Object.entries(TRANSFERS).filter(([k]) => k.endsWith("|" + b.id)).reduce((a, [, v]) => a + (v === true ? 0 : +v.amt || 0), 0);
   const months = [...new Set(Object.keys(TRANSFERS).map(k => k.split("|")[0]))].sort((a, b) => { const [ma, na] = a.split("#"), [mb, nb] = b.split("#"); return mb.localeCompare(ma) || (+nb || 1) - (+na || 1); });
@@ -1796,6 +1795,8 @@ function renderBudget(T) {
   const rk = n => mk + (n > 1 ? "#" + n : ""), full = n => BUDGET.length > 0 && BUDGET.every(b => TRANSFERS[rk(n) + "|" + b.id]);
   const maxN = Math.max(1, ...months.filter(x => x === mk || x.startsWith(mk + "#")).map(x => +(x.split("#")[1] || 1)));
   const cur = full(maxN) ? maxN + 1 : maxN, ck = rk(cur);
+  if (budgetAmt == null) { const sa = ls.get("kd_budamt", null); if (sa && sa.ck === ck) budgetAmt = +sa.v || null; }
+  const amt = budgetAmt != null ? budgetAmt : 0;
   const rLab = m => { const [mm, n] = m.split("#"); return cap(mLabel(mm)) + (n ? ` · ${n}. podział` : ""); };
   const sent = BUDGET.reduce((a, b) => a + ((trOf(ck, b.id) || {}).amt || 0), 0);
   el.innerHTML = `<div class="ch"><div><h3>Podział pieniędzy na konta</h3><div class="sub">${cap(mLabel(mk))}: otrzymane ${zl(Tm.profitIn)} − koszty życia ${zl(Tm.living)} = ${zl(base)}</div></div><button class="sm" id="bud-edit">${budgetEdit ? "Gotowe" : "Ustaw konta"}</button></div>
@@ -1811,8 +1812,8 @@ function renderBudget(T) {
         <div class="end"><span class="amt" data-part="${i}">${zl(part, 2)}</span>${tr ? `<span class="s pos">przelane ${tr.amt ? zl(tr.amt) : ""}</span>` : ""}</div>
         <button class="sm ${tr ? "ghost" : "primary"}" data-tr="${b.id}" data-amt="${part}">${tr ? "Cofnij" : "Przelane"}</button></div>`; }).join("")}</div>
       <div class="mline" style="margin-top:10px"><span>Przelane w tym podziale${cur > 1 ? ` (${cur}. w ${esc(mLabel(mk))})` : ""}</span><b>${zl(sent)} z ${zl(amt)}</b></div>
-      ${months.length ? `<details style="margin-top:10px"><summary class="link">Historia przelewów</summary><div class="tablewrap" style="margin-top:10px"><table><thead><tr><th>Podział</th>${BUDGET.map(b => `<th>${esc(b.name)}</th>`).join("")}<th>Razem</th></tr></thead><tbody>
-        ${months.map(m => `<tr><td>${esc(rLab(m))}</td>${BUDGET.map(b => { const v = trOf(m, b.id); return `<td>${v ? (v.amt ? zl(v.amt) : "✓") : "—"}</td>`; }).join("")}<td>${zl(BUDGET.reduce((a, b) => a + ((trOf(m, b.id) || {}).amt || 0), 0))}</td></tr>`).join("")}</tbody></table></div></details>` : ""}
+      ${months.length ? (() => { const nm = id => (BUDGET.find(b => b.id === id) || {}).name, R = months.map(m => { const E = Object.entries(TRANSFERS).filter(([k]) => k.split("|")[0] === m).map(([k, v]) => { const id = k.split("|")[1], o = v === true ? {} : v; return {id, amt: +o.amt || 0, at: o.at || "", of: +o.of || 0, name: nm(id) || o.name || "konto usunięte"}; }).sort((a, b) => b.at.localeCompare(a.at)), tot = E.reduce((a, x) => a + x.amt, 0), of = Math.max(0, ...E.map(x => x.of)); return `<div class="pwhen" style="display:flex;justify-content:space-between;gap:8px"><span>${esc(rLab(m))}</span><span>${zl(tot)}${of ? " z " + zl(of) : ""}${m === ck && !full(cur) ? " · w trakcie" : ""}</span></div><div class="list">${E.map(x => `<div class="row"><div class="main"><div class="t">${esc(x.name)}</div><div class="s">${x.at ? dShort(x.at) : "bez daty"}</div></div><span class="amt">${x.amt ? zl(x.amt, 2) : "✓"}</span></div>`).join("")}</div>`; });
+        return `<div class="small muted" style="font-weight:600;margin:18px 0 0">Historia podziałów</div>${R.slice(0, 2).join("")}${R.length > 2 ? `<details style="margin-top:8px"><summary class="link">Starsze podziały (${R.length - 2})</summary>${R.slice(2).join("")}</details>` : ""}`; })() : ""}
       `}`;
   $("#bud-edit").onclick = async () => { if (budgetEdit) await store.save("budget", BUDGET); budgetEdit = !budgetEdit; renderBudget(T); };
   if (budgetEdit) {
@@ -1826,11 +1827,11 @@ function renderBudget(T) {
     return;
   }
   const inp = $("#bud-amt");
-  inp.oninput = () => { const v = Math.max(0, +inp.value || 0); BUDGET.forEach((b, i) => { const p = Math.round(v * (+b.pct || 0)) / 100; const s = el.querySelector(`[data-part="${i}"]`); if (s) s.textContent = zl(p, 2); const btn = el.querySelector(`[data-tr="${b.id}"]`); if (btn) btn.dataset.amt = p; }); };
-  inp.onchange = () => { budgetAmt = Math.max(0, +inp.value || 0); renderBudget(T); };
-  const rs = $("#bud-reset"); if (rs) rs.onclick = () => { budgetAmt = null; renderBudget(T); };
-  el.querySelectorAll("[data-tr]").forEach(b => b.onclick = async () => { const k = ck + "|" + b.dataset.tr; if (TRANSFERS[k]) delete TRANSFERS[k]; else TRANSFERS[k] = {amt: +b.dataset.amt || 0, at: new Date().toISOString().slice(0, 10)}; await store.save("transfers", TRANSFERS);
-    if (full(cur)) { budgetAmt = null; toast("Wszystko przelane – podział zapisany w historii. Wpisz nową kwotę."); } else toast(TRANSFERS[k] ? "Zapisano przelew" : "Cofnięto"); renderBudget(T); });
+  inp.oninput = () => { const v = Math.max(0, +inp.value || 0); budgetAmt = v || null; ls.set("kd_budamt", {ck, v}); BUDGET.forEach((b, i) => { const p = Math.round(v * (+b.pct || 0)) / 100; const s = el.querySelector(`[data-part="${i}"]`); if (s) s.textContent = zl(p, 2); const btn = el.querySelector(`[data-tr="${b.id}"]`); if (btn) btn.dataset.amt = p; }); };
+  inp.onchange = () => setTimeout(() => { if (el.contains(inp)) renderBudget(T); }, 350);
+  const rs = $("#bud-reset"); if (rs) rs.onclick = () => { budgetAmt = null; ls.set("kd_budamt", null); renderBudget(T); };
+  el.querySelectorAll("[data-tr]").forEach(b => b.onclick = async () => { const k = ck + "|" + b.dataset.tr, bb = BUDGET.find(x => x.id === b.dataset.tr) || {}; if (!TRANSFERS[k] && !(+b.dataset.amt > 0)) { toast("Najpierw wpisz kwotę do podziału"); $("#bud-amt").focus(); return; } if (TRANSFERS[k]) delete TRANSFERS[k]; else TRANSFERS[k] = {amt: +b.dataset.amt || 0, at: new Date().toISOString().slice(0, 10), name: bb.name || "", of: budgetAmt || 0}; await store.save("transfers", TRANSFERS);
+    if (full(cur)) { budgetAmt = null; ls.set("kd_budamt", null); toast("Wszystko przelane – podział zapisany w historii. Wpisz nową kwotę."); } else toast(TRANSFERS[k] ? "Zapisano przelew" : "Cofnięto"); renderBudget(T); });
 }
 /* to-do per source */
 let TODOS = {};
