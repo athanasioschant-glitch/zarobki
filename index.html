@@ -571,6 +571,7 @@ input.out:focus,textarea.out:focus{border-color:var(--accent)}
     <div class="toolbar"><div class="seg" id="srcs" role="group" aria-label="Źródło"></div></div>
     <div class="toolbar"><div class="pills" id="periods" role="group" aria-label="Okres"></div></div>
     <div class="dash">
+      <div class="card s12" id="premcard" hidden></div>
       <div class="card hero s12" id="hero"></div>
       <div class="card s12" id="kmaj"></div>
       <div class="card s12" id="money"></div>
@@ -1022,7 +1023,7 @@ function parseKako(XLSX, wb) {
 
 
 const SNAPSHOT = (() => { try { const m = JSON.parse(localStorage.getItem("kd_model")); if (m && m.sales) return m; } catch {} return {errors: [], orders: [], orderItems: {}, wishlist: [], sales: [], summaries: {}, group: [], sellers: [], snapshotAt: "—"}; })();
-const KD_VER = "19.12 premie";
+const KD_VER = "19.12 premie-karta";
 // aplikacja (nie artefakt): jeśli na serwerze jest nowsza wersja niż ta z pamięci przeglądarki – przeładuj od razu
 const kdUpd = () => { if (!window.KD_CFG || !/^https?:/.test(location.protocol)) return; fetch(location.pathname + "?nc=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.text() : "").then(h => { const m = h.match(new RegExp("KD_" + "VER = \"([^\"]+)\"")); if (!m || m[1] === KD_VER) return; let tried = ""; try { tried = sessionStorage.getItem("kd_upd") || ""; } catch {} if (tried === m[1]) return; try { sessionStorage.setItem("kd_upd", m[1]); } catch {} location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]) + location.hash); }).catch(() => {}); };
 kdUpd(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kdUpd(); });
@@ -1497,7 +1498,7 @@ function renderStartInner() {
   const gf = $("#go-fam"); if (gf) gf.onclick = () => { heroFam = !heroFam; heroIn = heroPen = heroPrem = false; keepView(renderStart); };
   const gPrem = $("#go-prem"); if (gPrem) gPrem.onclick = () => { heroPrem = !heroPrem; heroIn = heroPen = heroFam = false; keepView(renderStart); };
   const gt = $("#go-transit"); if (gt) gt.onclick = () => { heroPen = !heroPen; heroIn = heroFam = heroPrem = false; keepView(renderStart); };
-  renderTransit(D);
+  renderTransit(D); renderPremCard();
   $("#hist").innerHTML = histHTML(SRC);
   if (SRC === "all") { renderLife(T); renderDebts(); renderRecurring($("#recur")); }
   const avgSell = {}; D.sold.forEach(s => { if (isGift(s)) return; const k = s.product; (avgSell[k] ||= []).push(s.price); });
@@ -1590,6 +1591,28 @@ function penBreakdown(T, isRev) {
   return `<div class="small muted" style="font-weight:600;margin:14px 0 6px">W drodze · ${L.length} szt. · ${zl(sum, 2)}</div><div class="list">${L.map(x => drow(`<div class="row">${pav(x)}<div class="main"><div class="t">${esc(pname(x))}</div><div class="s">${esc([uiPay(x) === "paying" ? "pieniądze wysłane" : "paczka w drodze do klienta", (x.platform || "") + (x.account ? " · " + x.account : ""), x.sold ? dShort(x.sold) : ""].filter(Boolean).join(" · "))}</div></div><span class="amt">${zl(v(x), 2)}</span></div>`, x, `<div class="small muted" style="margin-bottom:6px">Zmień status:</div>${pay3HTML(x)}`)).join("") || `<div class="empty">Nic nie jest w drodze.</div>`}</div>`;
 }
 /* od kogo przyszły stałe wpływy (otrzymane) w wybranym okresie */
+let premBank = "";
+function renderPremCard() {
+  const el = $("#premcard"); if (!el) return;
+  if (SRC !== "all" && SRC !== "premie") { el.hidden = true; return; } el.hidden = false;
+  const k = period === "all" ? null : period;
+  const by = {}; expand(OTHER).filter(x => catOf(x) === "premie" && (!k || x.month === k)).forEach(x => { const n = x.desc || "Bez nazwy"; by[n] = (by[n] || 0) + (+x.rev || 0); });
+  const rows = Object.entries(by).filter(([, v]) => v).sort((a, b) => b[1] - a[1]), sum = rows.reduce((a, r) => a + r[1], 0);
+  el.innerHTML = `<div class="ch"><div><h3>Premie bankowe</h3><div class="sub">${k ? esc(cap(mLabel(k))) : "Cały czas"} · razem <b>${zl(sum, 2)}</b></div></div>${ic("shield", "")}</div>
+    <div class="seg in" role="group" aria-label="Bank" style="flex-wrap:wrap;margin-bottom:10px">${PREM_BANKS.map(b => `<button type="button" data-pbank="${b}" aria-pressed="${premBank === b}">${b}</button>`).join("")}</div>
+    <form id="prem-add" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <input name="bank" placeholder="albo wpisz bank, np. Santander" value="${esc(PREM_BANKS.includes(premBank) ? "" : premBank)}" style="flex:1 1 170px;height:42px">
+      <input name="rev" type="number" step="0.01" inputmode="decimal" placeholder="kwota zł" required style="width:112px;height:42px;text-align:right">
+      <button class="primary" type="submit" style="height:42px">Dodaj</button></form>
+    <div class="list" style="margin-top:12px">${rows.map(([n, v]) => `<div class="row"><div class="main"><div class="t">${esc(n)}</div></div><span class="amt">${zl(v, 2)}</span></div>`).join("") || `<div class="empty">Na razie brak premii${k ? " w tym miesiącu" : ""}.</div>`}</div>`;
+  const f = $("#prem-add"), bi = f.querySelector("[name=bank]");
+  el.querySelectorAll("[data-pbank]").forEach(b => b.onclick = () => { premBank = premBank === b.dataset.pbank ? "" : b.dataset.pbank; bi.value = ""; el.querySelectorAll("[data-pbank]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.pbank === premBank))); f.querySelector("[name=rev]").focus(); });
+  bi.oninput = () => { premBank = bi.value.trim(); el.querySelectorAll("[data-pbank]").forEach(x => x.setAttribute("aria-pressed", "false")); };
+  f.onsubmit = async e => { e.preventDefault(); const bank = bi.value.trim() || premBank, rev = +f.querySelector("[name=rev]").value || 0;
+    if (!bank) { toast("Wybierz bank albo wpisz jego nazwę"); return; } if (rev <= 0) { toast("Wpisz kwotę"); return; }
+    OTHER.push({id: uid(), cat: "premie", name: "Premie bankowe", desc: bank, month: k || nowKey(), rev, cost: 0, recurring: false});
+    await store.save("income", OTHER); premBank = ""; toast("Dodano premię: " + bank + " " + zl(rev)); rerender(); };
+}
 function famBreakdown(cat = "rodzina") {
   const by = {};
   expand(OTHER).filter(x => catOf(x) === cat && x.got && (period === "all" || x.month === period)).forEach(x => { const n = x.desc || x.name || "Bez nazwy", r = by[n] ||= {name: n, v: 0, m: new Set()}; r.v += +x.rev || 0; r.m.add(x.month); });
