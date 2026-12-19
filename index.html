@@ -1022,7 +1022,7 @@ function parseKako(XLSX, wb) {
 
 
 const SNAPSHOT = (() => { try { const m = JSON.parse(localStorage.getItem("kd_model")); if (m && m.sales) return m; } catch {} return {errors: [], orders: [], orderItems: {}, wishlist: [], sales: [], summaries: {}, group: [], sellers: [], snapshotAt: "—"}; })();
-const KD_VER = "25.11 19:25";
+const KD_VER = "19.12 premie";
 // aplikacja (nie artefakt): jeśli na serwerze jest nowsza wersja niż ta z pamięci przeglądarki – przeładuj od razu
 const kdUpd = () => { if (!window.KD_CFG || !/^https?:/.test(location.protocol)) return; fetch(location.pathname + "?nc=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.text() : "").then(h => { const m = h.match(new RegExp("KD_" + "VER = \"([^\"]+)\"")); if (!m || m[1] === KD_VER) return; let tried = ""; try { tried = sessionStorage.getItem("kd_upd") || ""; } catch {} if (tried === m[1]) return; try { sessionStorage.setItem("kd_upd", m[1]); } catch {} location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]) + location.hash); }).catch(() => {}); };
 kdUpd(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kdUpd(); });
@@ -1279,7 +1279,7 @@ function derive() {
   expand(OTHER).forEach(o => { bump(o.month, "rev", +o.rev || 0); bump(o.month, "profit", (+o.rev || 0) - (+o.cost || 0)); bump(o.month, "spent", +o.cost || 0); });
   const ord = {};
   M.sales.forEach(s => { if (s.order == null) return; const o = ord[s.order] ||= {soldRev: 0, listedRev: 0, soldN: 0, n: 0, profit: 0, soldCost: 0}; o.n++; if (s.status === "sprzedane") { o.soldRev += s.price; o.soldCost += s.cost || 0; o.soldN++; o.profit += s.profit; } if (s.status === "wystawione") o.listedRev += s.price; if (s.status === "oddane") o.profit += s.profit; });
-  return {sold, gone, unsold, months, ord, keys: Object.keys(months).filter(k => { const v = months[k]; return v.rev || v.profit || v.spent; }).sort()};
+  return {sold, gone, unsold, months, ord, keys: Object.keys(months).filter(k => { const v = months[k]; return k !== "2026-09" && (v.rev || v.profit || v.spent); }).sort()};
 }
 function totals(D, p) {
   const inP = k => p === "all" || k === p;
@@ -1439,14 +1439,15 @@ function renderStartInner() {
   const isRev = heroMode === "przychod";
   const H = isRev ? {lab: "Przychód", total: T.rev, inn: T.revIn, pen: T.revPen, wal: T.revWal, exp: T.revExp, prev: P && P.rev, color: rv, key: "rev", icon: "wallet", cls: "b"} : {lab: "Zysk", total: T.profit, inn: T.profitIn, pen: T.profitPen, wal: T.profitWal, exp: T.profitExp, prev: P && P.profit, color: ac, key: "profit", icon: "trend", cls: "a"};
   const fam = SRC === "all" || SRC === "rodzina" ? srcTotals("rodzina", period, T) : {got: 0, wait: 0};
+  const prem = SRC === "all" ? srcTotals("premie", period, T) : {got: 0};
   H.total = H.inn + H.pen; if (P) H.prev = isRev ? P.revIn + P.revPen : P.profitIn + P.profitPen;
-  const segs = [[H.inn - fam.got, H.color, SRC === "rodzina" ? "Otrzymane" : "Na koncie"], [SRC === "rodzina" ? 0 : fam.got, css("--rev"), "Stałe wpływy"], [H.pen, css("--warn"), "W drodze"]], hs = Math.max(1, segs.reduce((a, x) => a + Math.max(0, x[0]), 0));
+  const segs = [[H.inn - fam.got - prem.got, H.color, SRC === "rodzina" ? "Otrzymane" : "Na koncie"], [SRC === "rodzina" ? 0 : fam.got, css("--rev"), "Stałe wpływy"], [H.pen, css("--warn"), "W drodze"], [prem.got, fade(css("--rev"), .55), "Premie bankowe"]], hs = Math.max(1, segs.reduce((a, x) => a + Math.max(0, x[0]), 0));
   $("#hero").innerHTML = `<div class="ch" style="margin-bottom:0;align-items:center"><div class="seg in" role="group" aria-label="Co pokazać"><button data-h="przychod" aria-pressed="${isRev}">Przychód</button><button data-h="zysk" aria-pressed="${!isRev}">Zysk</button></div><div id="goal" style="margin-left:auto"></div></div>
     <div style="height:14px"></div>
     <div class="bigv ${H.total < 0 ? "neg" : ""}" style="color:${isRev ? "var(--fg)" : ""}">${zl(H.total, 2)}</div>
     <div class="hmeta">${SRC === "kako" ? [`<b>${T.n}</b> szt. sprzedanych`, `<b>${D.unsold.length + notEntered().reduce((a, x) => a + x.qty, 0)}</b> szt. niesprzedanych`].map(x => `<span style="white-space:nowrap">${x}</span>`).join('<span class="sep">·</span>') : [isRev && SRC !== "rodzina" && H.total > 0 ? `marża <b style="color:var(--accent)">${pct((T.profitIn + T.profitPen) / H.total)}</b>` : "", isRev && SRC !== "rodzina" ? `zysk <b>${zl(T.profitIn + T.profitPen)}</b>` : "", P ? deltaHTML(H.total, H.prev) : "", T.n ? `<b>${T.n}</b> szt. sprzedanych` : "", T.n ? (isRev ? `śr. <b>${zl(T.kRev / T.n)}</b> za sztukę` : (T.days == null ? "" : `śr. <b>${T.days.toFixed(1).replace(".", ",")} dnia</b> do sprzedaży`)) : ""].filter(Boolean).map(x => `<span style="white-space:nowrap">${x}</span>`).join('<span class="sep">·</span>')}</div>
     <div class="rev-actions"><button data-ra="in"><span class="circ">${svg("check", 18)}</span>Na koncie</button><button data-ra="pen"><span class="circ">${svg("wallet", 18)}</span>W drodze</button><button data-ra="mag"><span class="circ">${svg("box", 18)}</span>Magazyn</button><button data-ra="pod"><span class="circ">${svg("pct", 18)}</span>Podział</button></div>
-    <div class="hsplit" style="margin-top:18px">${segs.map(([v, c, l], i) => v || i === 0 ? `${i === 2 ? `<button class="link hs" id="go-transit" style="color:inherit" aria-expanded="${heroPen}">` : i === 0 ? `<button class="link hs" id="go-in" style="color:inherit" aria-expanded="${heroIn}">` : `<button class="link hs" id="go-fam" style="color:inherit" aria-expanded="${heroFam}">`}<i style="background:${c}"></i>${l} <b>${zl(v, 2)}</b> ${svg("arrow", 13)}</button>` : "").join("")}${H.wal > 0 && SRC !== "rodzina" ? `<span class="hs ghost" title="Niewliczone w ${H.lab.toLowerCase()} – liczy się tylko do majątku"><i style="background:#b18cff"></i>Zamrożone <b>${zl(H.wal, 2)}</b><small>poza sumą · w majątku</small></span>` : ""}</div>${heroIn ? inBreakdown(T, H, isRev) : ""}${heroPen ? penBreakdown(T, isRev) : ""}${heroFam ? famBreakdown() : ""}
+    <div class="hsplit" style="margin-top:18px">${segs.map(([v, c, l], i) => v || i === 0 ? `${i === 2 ? `<button class="link hs" id="go-transit" style="color:inherit" aria-expanded="${heroPen}">` : i === 0 ? `<button class="link hs" id="go-in" style="color:inherit" aria-expanded="${heroIn}">` : i === 3 ? `<button class="link hs" id="go-prem" style="color:inherit" aria-expanded="${heroPrem}">` : `<button class="link hs" id="go-fam" style="color:inherit" aria-expanded="${heroFam}">`}<i style="background:${c}"></i>${l} <b>${zl(v, 2)}</b> ${svg("arrow", 13)}</button>` : "").join("")}${H.wal > 0 && SRC !== "rodzina" ? `<span class="hs ghost" title="Niewliczone w ${H.lab.toLowerCase()} – liczy się tylko do majątku"><i style="background:#b18cff"></i>Zamrożone <b>${zl(H.wal, 2)}</b><small>poza sumą · w majątku</small></span>` : ""}</div>${heroIn ? inBreakdown(T, H, isRev) : ""}${heroPen ? penBreakdown(T, isRev) : ""}${heroFam ? famBreakdown() : ""}${heroPrem ? famBreakdown("premie") : ""}
     <div class="spark"><canvas id="ch-spark" aria-label="${H.lab} w kolejnych miesiącach"></canvas></div>`;
   $("#hero").querySelectorAll("[data-h]").forEach(b => b.onclick = () => { heroMode = b.dataset.h; ls.set("kd_hero2", heroMode); renderStart(); });
   const famM = k => expand(OTHER).filter(o => catOf(o) === "rodzina" && o.month === k).reduce((a, o) => a + (+o.rev || 0), 0);
@@ -1490,11 +1491,12 @@ function renderStartInner() {
       <details class="grp" style="margin-top:12px"><summary><span class="gt"><span class="small muted">Z czego się składa (koszt → cena sprzedaży)</span></span><span></span>${svg("arrow", 14)}</summary><div class="mdet" style="margin-top:8px">
         ${ln("Towar w magazynie (z wysyłką)", inv, invE)}${ln(`Towar w drodze z Chin (${incN} szt.)`, incCost, incE)}${ln("Pieniądze w drodze", pen)}${ln("Zamrożone (portfel Vinted)", wal)}
       </div></details>`; }
-  $("#hero").querySelectorAll("[data-ra]").forEach(b => b.onclick = () => { const a = b.dataset.ra; if (a === "in") { heroIn = !heroIn; heroPen = heroFam = false; keepView(renderStart); } else if (a === "pen") { heroPen = !heroPen; heroIn = heroFam = false; keepView(renderStart); } else location.hash = a === "mag" ? "magazyn" : "podzial"; });
+  $("#hero").querySelectorAll("[data-ra]").forEach(b => b.onclick = () => { const a = b.dataset.ra; if (a === "in") { heroIn = !heroIn; heroPen = heroFam = heroPrem = false; keepView(renderStart); } else if (a === "pen") { heroPen = !heroPen; heroIn = heroFam = heroPrem = false; keepView(renderStart); } else location.hash = a === "mag" ? "magazyn" : "podzial"; });
   bindPay($("#hero"));
-  const gi = $("#go-in"); if (gi) gi.onclick = () => { heroIn = !heroIn; heroPen = heroFam = false; keepView(renderStart); };
-  const gf = $("#go-fam"); if (gf) gf.onclick = () => { heroFam = !heroFam; heroIn = heroPen = false; keepView(renderStart); };
-  const gt = $("#go-transit"); if (gt) gt.onclick = () => { heroPen = !heroPen; heroIn = heroFam = false; keepView(renderStart); };
+  const gi = $("#go-in"); if (gi) gi.onclick = () => { heroIn = !heroIn; heroPen = heroFam = heroPrem = false; keepView(renderStart); };
+  const gf = $("#go-fam"); if (gf) gf.onclick = () => { heroFam = !heroFam; heroIn = heroPen = heroPrem = false; keepView(renderStart); };
+  const gPrem = $("#go-prem"); if (gPrem) gPrem.onclick = () => { heroPrem = !heroPrem; heroIn = heroPen = heroFam = false; keepView(renderStart); };
+  const gt = $("#go-transit"); if (gt) gt.onclick = () => { heroPen = !heroPen; heroIn = heroFam = heroPrem = false; keepView(renderStart); };
   renderTransit(D);
   $("#hist").innerHTML = histHTML(SRC);
   if (SRC === "all") { renderLife(T); renderDebts(); renderRecurring($("#recur")); }
@@ -1580,16 +1582,17 @@ function renderTransit(D) {
 }
 const SOURCES = [{id: "kako", name: "Kako", icon: "box", cls: "a", desc: "odsprzedaż z Kakobuy · liczy się z arkusza"}, {id: "dropshipping", name: "Dropshipping", icon: "cart", cls: "b", desc: "sklep i reklamy"}, {id: "fiszki", name: "Fiszki", icon: "tag", cls: "w", desc: "sprzedaż fiszek"}, {id: "premie", name: "Premie bankowe", icon: "shield", cls: "b", desc: "premie za konta i promocje banków"}, {id: "revolut", name: "Revolut", icon: "pct", cls: "a", desc: "zarobki i promocje w Revolut"}, {id: "inne", name: "Inne dochody", icon: "wallet", cls: "", desc: "praca, zlecenia, inne dochody"}, {id: "rodzina", name: "Stałe wpływy", icon: "user", cls: "", desc: "np. rodzina, wynajem, kieszonkowe"}];
 const catOf = o => o.cat || "inne";
-let heroIn = false, heroPen = false, heroFam = false;
+let heroIn = false, heroPen = false, heroFam = false, heroPrem = false; /* premBreakdownMark */
+const PREM_BANKS = ["mBank", "Alior", "BNP", "Erste"];
 function penBreakdown(T, isRev) {
   const L = T.pen.slice().sort((a, b) => String(b.sold || "").localeCompare(String(a.sold || "")));
   const v = x => isRev ? x.price : x.profit, sum = L.reduce((a, x) => a + v(x), 0);
   return `<div class="small muted" style="font-weight:600;margin:14px 0 6px">W drodze · ${L.length} szt. · ${zl(sum, 2)}</div><div class="list">${L.map(x => drow(`<div class="row">${pav(x)}<div class="main"><div class="t">${esc(pname(x))}</div><div class="s">${esc([uiPay(x) === "paying" ? "pieniądze wysłane" : "paczka w drodze do klienta", (x.platform || "") + (x.account ? " · " + x.account : ""), x.sold ? dShort(x.sold) : ""].filter(Boolean).join(" · "))}</div></div><span class="amt">${zl(v(x), 2)}</span></div>`, x, `<div class="small muted" style="margin-bottom:6px">Zmień status:</div>${pay3HTML(x)}`)).join("") || `<div class="empty">Nic nie jest w drodze.</div>`}</div>`;
 }
 /* od kogo przyszły stałe wpływy (otrzymane) w wybranym okresie */
-function famBreakdown() {
+function famBreakdown(cat = "rodzina") {
   const by = {};
-  expand(OTHER).filter(x => catOf(x) === "rodzina" && x.got && (period === "all" || x.month === period)).forEach(x => { const n = x.desc || x.name || "Bez nazwy", r = by[n] ||= {name: n, v: 0, m: new Set()}; r.v += +x.rev || 0; r.m.add(x.month); });
+  expand(OTHER).filter(x => catOf(x) === cat && x.got && (period === "all" || x.month === period)).forEach(x => { const n = x.desc || x.name || "Bez nazwy", r = by[n] ||= {name: n, v: 0, m: new Set()}; r.v += +x.rev || 0; r.m.add(x.month); });
   const rows = Object.values(by).filter(r => r.v).sort((a, b) => b.v - a.v);
   return `<div class="list" style="margin-top:12px">${rows.map(r => { const ms = [...r.m].sort(); return `<div class="row"><div class="main"><div class="t">${esc(r.name)}</div><div class="s">${period === "all" ? (ms.length === 1 ? cap(mLabel(ms[0])) : ms.length + " mies. · " + mShort(ms[0]) + "–" + mShort(ms[ms.length - 1])) : "otrzymane"}</div></div><span class="amt">${zl(r.v, 2)}</span></div>`; }).join("") || `<div class="empty">Na razie nic.</div>`}</div>`;
 }
@@ -1612,7 +1615,8 @@ function srcTotals(id, p, T) {
 function entryForm(cat) {
   return `<form class="form src-form" data-cat="${cat || ""}" hidden style="margin-bottom:16px">
     ${cat ? "" : `<label class="full">Źródło<select name="cat">${SOURCES.filter(s => s.id !== "kako").map(s => `<option value="${s.id}">${s.name}</option>`).join("")}</select></label>`}
-    <label class="full">Opis<input name="desc" placeholder="np. praca kelner, 3 zlecenia" required></label>
+    <div class="full bankpick" ${cat === "premie" ? "" : "hidden"}><div class="small muted" style="margin-bottom:6px">Bank</div><div class="seg in" role="group" aria-label="Bank" style="flex-wrap:wrap">${PREM_BANKS.map(b => `<button type="button" data-bank="${b}" aria-pressed="false">${b}</button>`).join("")}</div></div>
+    <label class="full">Opis<input name="desc" placeholder="${cat === "premie" ? "wybierz bank albo wpisz sam, np. Santander" : "np. praca kelner, 3 zlecenia"}" required></label>
     <label>Miesiąc<input name="month" type="month" required value="${nowKey()}"></label>
     <label>Przychód (zł)<input name="rev" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
     <label class="full">Koszty (zł) – jeśli były<input name="cost" type="number" step="0.01" inputmode="decimal" placeholder="0"></label>
@@ -1644,7 +1648,12 @@ function bindEntryForm(root, after) {
     await store.save("income", OTHER); editEntry = null; toast("Zapisano"); after();
   });
   root.querySelectorAll("[data-addentry]").forEach(b => b.onclick = () => { const f = root.querySelector(".src-form"); f.hidden = !f.hidden; if (!f.hidden) f.querySelector("[name=desc]").focus(); });
-  root.querySelectorAll(".src-form").forEach(f => { f.querySelector("[data-cancel]").onclick = () => f.hidden = true; f.onsubmit = async e => { e.preventDefault(); const d = new FormData(f), cat = f.dataset.cat || d.get("cat"); OTHER.push({id: uid(), cat, name: (SOURCES.find(s => s.id === cat) || {}).name || "Inne", desc: String(d.get("desc")).trim(), month: d.get("month"), rev: +d.get("rev") || 0, cost: +d.get("cost") || 0, recurring: !!d.get("rec")}); await store.save("income", OTHER); toast("Dodano"); after(); }; });
+  root.querySelectorAll(".src-form").forEach(f => {
+    const bp = f.querySelector(".bankpick"), di = f.querySelector("[name=desc]"), cs = f.querySelector("[name=cat]");
+    const mark = () => bp.querySelectorAll("[data-bank]").forEach(b => b.setAttribute("aria-pressed", String(di.value.trim() === b.dataset.bank)));
+    bp.querySelectorAll("[data-bank]").forEach(b => b.onclick = () => { di.value = b.dataset.bank; mark(); f.querySelector("[name=rev]").focus(); });
+    di.addEventListener("input", mark);
+    if (cs) cs.addEventListener("change", () => { bp.hidden = cs.value !== "premie"; di.placeholder = cs.value === "premie" ? "wybierz bank albo wpisz sam, np. Santander" : "np. praca kelner, 3 zlecenia"; }); f.querySelector("[data-cancel]").onclick = () => f.hidden = true; f.onsubmit = async e => { e.preventDefault(); const d = new FormData(f), cat = f.dataset.cat || d.get("cat"); OTHER.push({id: uid(), cat, name: (SOURCES.find(s => s.id === cat) || {}).name || "Inne", desc: String(d.get("desc")).trim(), month: d.get("month"), rev: +d.get("rev") || 0, cost: +d.get("cost") || 0, recurring: !!d.get("rec")}); await store.save("income", OTHER); toast("Dodano"); after(); }; });
   root.querySelectorAll("[data-del]").forEach(b => b.onclick = async e => { e.stopPropagation(); OTHER = OTHER.filter(o => o.id !== b.dataset.del); await store.save("income", OTHER); toast("Usunięto"); after(); });
 }
 function renderSources(T) {
