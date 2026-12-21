@@ -803,7 +803,7 @@ function parseKako(XLSX, wb) {
       const name = String(r[0] || '');
       const m = name.match(/ZAM[ÓO]WIENIE\s*(\d+)/i);
       if (!m) return;
-      const spent = num(r[c.sp]);
+      const spent = num(r[c.sp]) || ((num(r[c.it]) || 0) + (num(r[c.sh]) || 0));   // puste „ŁĄCZNIE WYDANE” → itemy + ship
       if (!spent) return;
       model.orders.push({
         n: +m[1], name: 'Zamówienie ' + m[1], orderDate: date(r[c.od]), orderDateText: r[c.od] == null ? null : String(typeof r[c.od] === 'number' ? date(r[c.od]) : r[c.od]),
@@ -1022,7 +1022,7 @@ function parseKako(XLSX, wb) {
 
 
 const SNAPSHOT = (() => { try { const m = JSON.parse(localStorage.getItem("kd_model")); if (m && m.sales) return m; } catch {} return {errors: [], orders: [], orderItems: {}, wishlist: [], sales: [], summaries: {}, group: [], sellers: [], snapshotAt: "—"}; })();
-const KD_VER = "19.12 kako";
+const KD_VER = "21.12 zamowienia";
 // aplikacja (nie artefakt): jeśli na serwerze jest nowsza wersja niż ta z pamięci przeglądarki – przeładuj od razu
 const kdUpd = () => { if (!window.KD_CFG || !/^https?:/.test(location.protocol)) return; fetch(location.pathname + "?nc=" + Date.now(), {cache: "no-store"}).then(r => r.ok ? r.text() : "").then(h => { const m = h.match(new RegExp("KD_" + "VER = \"([^\"]+)\"")); if (!m || m[1] === KD_VER) return; let tried = ""; try { tried = sessionStorage.getItem("kd_upd") || ""; } catch {} if (tried === m[1]) return; try { sessionStorage.setItem("kd_upd", m[1]); } catch {} location.replace(location.pathname + "?v=" + encodeURIComponent(m[1]) + location.hash); }).catch(() => {}); };
 kdUpd(); document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kdUpd(); });
